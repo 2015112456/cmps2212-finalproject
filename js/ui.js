@@ -106,7 +106,41 @@ export function createUI(eventBus, dataService, rootEl) {
     //   EXTRA CREDIT: set data-row-id="<row.id>" on the <tr> so the
     //   row-click handler can read it via event delegation, and so
     //   showDetail() can find the selected tr to highlight.
-
+    const tr = document.createElement('tr');
+    tr.dataset.rowId = row.id;
+    
+    const cells = [
+      row.year,
+      row.month,
+      row.country,
+      row.district,
+      (() => {
+        const span = document.createElement('span');
+        span.className = 'purpose-badge';
+        span.textContent = row.purpose;
+        const td = document.createElement('td');
+        td.appendChild(span);
+        return td;
+      })(),
+      formatNumber(row.arrivals),
+      row.avgStayNights,
+    ];
+    
+    cells.forEach((content, idx) => {
+      const td = document.createElement('td');
+      if (idx === 4) {
+        // Already a cell with the badge
+        tr.appendChild(content);
+        return;
+      }
+      if (idx >= 5) {
+        td.className = 'num';
+      }
+      td.textContent = content;
+      tr.appendChild(td);
+    });
+    
+    return tr;
   }
 
   /**
@@ -121,7 +155,24 @@ export function createUI(eventBus, dataService, rootEl) {
     //         your search and filters.</td></tr> and append.
     //       * Return early.
     //   - Otherwise build all rows into a DocumentFragment, then append once.
-
+    els.tbody.replaceChildren();
+    
+    if (visibleRows.length === 0) {
+      const tr = document.createElement('tr');
+      tr.className = 'empty-row';
+      const td = document.createElement('td');
+      td.colSpan = 7;
+      td.textContent = 'No results match your search and filters.';
+      tr.appendChild(td);
+      els.tbody.appendChild(tr);
+      return;
+    } else {
+      const fragment = document.createDocumentFragment();
+      visibleRows.forEach(row => {
+        fragment.appendChild(buildRowElement(row));
+      });
+      els.tbody.appendChild(fragment);
+    }
   }
 
   /**
@@ -136,7 +187,20 @@ export function createUI(eventBus, dataService, rootEl) {
     //   - If sortColumn is null, return (nothing is sorted).
     //   - Find the header whose data-sort-column === sortColumn.
     //   - Add 'is-sort-asc' or 'is-sort-desc' based on sortDirection.
-
+    els.sortHeaders.forEach(header => {
+      header.classList.remove('is-sort-asc', 'is-sort-desc');
+    });
+    
+    if (!sortColumn) return;
+    
+    const activeHeader = Array.from(els.sortHeaders).find(
+      h => h.dataset.sortColumn === sortColumn
+    );
+    if (activeHeader) {
+      activeHeader.classList.add(
+        sortDirection === 'asc' ? 'is-sort-asc' : 'is-sort-desc'
+      );
+    }
   }
 
   /**
@@ -152,7 +216,11 @@ export function createUI(eventBus, dataService, rootEl) {
     //   - els.pagePrev.disabled  = page <= 1
     //   - els.pageNext.disabled  = page >= pageCount
     //   - els.pageLast.disabled  = page >= pageCount
-
+    els.pageInfo.textContent = `Page ${page} of ${pageCount}`;
+    els.pageFirst.disabled = page <= 1;
+    els.pagePrev.disabled = page <= 1;
+    els.pageNext.disabled = page >= pageCount;
+    els.pageLast.disabled = page >= pageCount;
   }
 
   /**
@@ -167,7 +235,15 @@ export function createUI(eventBus, dataService, rootEl) {
     //       * Else: `Showing ${visibleCount} of ${totalFiltered} rows (filtered from ${totalAll} total)`
     //   - Use formatNumber() for each count.
     //   - els.statusText.textContent = message
-
+    els.status.classList.remove('is-error');
+    
+    let message;
+    if (totalFiltered === totalAll) {
+      message = `Showing ${formatNumber(visibleCount)} of ${formatNumber(totalAll)} rows`;
+    } else {
+      message = `Showing ${formatNumber(visibleCount)} of ${formatNumber(totalFiltered)} rows (filtered from ${formatNumber(totalAll)} total)`;
+    }
+    els.statusText.textContent = message;
   }
 
   function showStatus(message, opts = {}) {
@@ -200,7 +276,28 @@ export function createUI(eventBus, dataService, rootEl) {
     //   - Set aria-hidden="false" on els.detail.
     //   - Find the <tr> in the tbody with matching data-row-id (see
     //     buildRowElement bonus TODO below) and add 'is-selected'.
-
+    els.detailYear.textContent = row.year;
+    els.detailMonth.textContent = row.month;
+    els.detailCountry.textContent = row.country;
+    els.detailDistrict.textContent = row.district;
+    els.detailPurpose.textContent = row.purpose;
+    els.detailId.textContent = row.id;
+    els.detailArrivals.textContent = formatNumber(row.arrivals);
+    els.detailStay.textContent = `${row.avgStayNights} nights`;
+    
+    els.detail.classList.add('is-visible');
+    els.detail.setAttribute('aria-hidden', 'false');
+    
+    // Clear previous selection
+    els.tbody.querySelectorAll('tr.is-selected').forEach(tr => {
+      tr.classList.remove('is-selected');
+    });
+    
+    // Highlight the selected row
+    const selectedTr = els.tbody.querySelector(`[data-row-id="${row.id}"]`);
+    if (selectedTr) {
+      selectedTr.classList.add('is-selected');
+    }
   }
 
   /**
@@ -211,7 +308,11 @@ export function createUI(eventBus, dataService, rootEl) {
     //   - Remove 'is-visible' class from els.detail.
     //   - Set aria-hidden="true" on els.detail.
     //   - Remove 'is-selected' from whichever tbody tr currently has it.
-
+    els.detail.classList.remove('is-visible');
+    els.detail.setAttribute('aria-hidden', 'true');
+    els.tbody.querySelectorAll('tr.is-selected').forEach(tr => {
+      tr.classList.remove('is-selected');
+    });
   }
 
   // -------------------------------------------------------------------------
@@ -224,7 +325,7 @@ export function createUI(eventBus, dataService, rootEl) {
     //   Note on debouncing: for a 276-row dataset this is fine to fire
     //   on every keystroke. In production you'd debounce; keeping it
     //   simple here keeps the pattern the focus.
-
+    dataService.setSearch(domEvent.target.value);
   }
 
   function onFilterChange(domEvent) {
@@ -233,7 +334,16 @@ export function createUI(eventBus, dataService, rootEl) {
     //     'filter-district', 'filter-purpose', 'filter-year').
     //   - Map the role to the filter key ('district', 'purpose', 'year').
     //   - Call dataService.setFilter(key, domEvent.target.value).
-
+    const role = domEvent.target.dataset.role;
+    const roleMap = {
+      'filter-district': 'district',
+      'filter-purpose': 'purpose',
+      'filter-year': 'year',
+    };
+    const key = roleMap[role];
+    if (key) {
+      dataService.setFilter(key, domEvent.target.value);
+    }
   }
 
   function onSortHeaderClick(domEvent) {
@@ -241,7 +351,11 @@ export function createUI(eventBus, dataService, rootEl) {
     //   - Find the closest <th> ancestor with data-sort-column.
     //   - Read the column name from its dataset.
     //   - Call dataService.setSort(column).
-
+    const th = domEvent.target.closest('[data-sort-column]');
+    const column = th.dataset.sortColumn;
+    if (th && column) {
+      dataService.setSort(column);
+    }
   }
 
   function onResetClick() {
@@ -252,7 +366,11 @@ export function createUI(eventBus, dataService, rootEl) {
     //       els.filterPurpose.value = '';
     //       els.filterYear.value = '';
     //   - Call dataService.resetView().
-
+    els.search.value = '';
+    els.filterDistrict.value = '';
+    els.filterPurpose.value = '';
+    els.filterYear.value = '';
+    dataService.resetView();
   }
 
   // Pagination handlers — each calls setPage with the right number.
@@ -280,7 +398,10 @@ export function createUI(eventBus, dataService, rootEl) {
     //   - If none, or if the tr has class 'empty-row', return.
     //   - Read data-row-id from its dataset and convert to Number.
     //   - Call dataService.selectRow(id).
-
+    const tr = domEvent.target.closest('tr');
+    if (!tr || tr.classList.contains('empty-row')) return;
+    const id = Number(tr.dataset.rowId);
+    dataService.selectRow(id);
   }
 
   /**
@@ -333,7 +454,39 @@ export function createUI(eventBus, dataService, rootEl) {
     //   EXTRA CREDIT — also subscribe to:
     //   - 'row:selected'   → showDetail(row)
     //   - 'row:deselected' → hideDetail()
-
+    subscribe('data:loading', () => {
+      showStatus('Loading tourism data...');
+    });
+    
+    subscribe('data:loadFailed', ({ message }) => {
+      showStatus(`Failed to load data: ${message}`, { error: true });
+    });
+    
+    subscribe('view:changed', ({
+      visibleRows,
+      totalFiltered,
+      totalAll,
+      page,
+      pageCount,
+      sortColumn,
+      sortDirection,
+    }) => {
+      renderTable(visibleRows);
+      renderSortIndicators(sortColumn, sortDirection);
+      renderPagination(page, pageCount);
+      renderStatus(totalFiltered, totalAll, visibleRows.length);
+      currentPage = page;
+      currentPageCount = pageCount;
+    });
+    
+    // EXTRA CREDIT
+    subscribe('row:selected', ({ row }) => {
+      showDetail(row);
+    });
+    
+    subscribe('row:deselected', () => {
+      hideDetail();
+    });
   }
 
   // -------------------------------------------------------------------------
